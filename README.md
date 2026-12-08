@@ -31,7 +31,7 @@ Unlike ANTLR-based Java NGINX parsers that frequently fail on real-world configu
 <dependency>
     <groupId>io.github.vemo-chen</groupId>
     <artifactId>nginx-java-crossplane</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>0.1.0</version>
 </dependency>
 ```
 
