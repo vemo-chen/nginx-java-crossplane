@@ -1,0 +1,10 @@
+# Generated from nginxinc/nginx-go-crossplane analyze_otel_directives.gen.go
+header=0x4
+otel_exporter=0x2000101
+otel_resource_attr=0x2000004
+otel_service_name=0x2000002
+otel_span_attr=0xe000004
+otel_span_name=0xe000002
+otel_trace=0xe000002
+otel_trace_context=0xe000002
+trusted_certificate=0x2

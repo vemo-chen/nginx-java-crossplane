@@ -1,0 +1,5 @@
+# Generated from nginxinc/nginx-go-crossplane analyze_headersMore_directives.gen.go
+more_clear_headers=0x4e001000
+more_clear_input_headers=0x4e001000
+more_set_headers=0x4e001000
+more_set_input_headers=0x4e001000
