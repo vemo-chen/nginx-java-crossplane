@@ -312,6 +312,238 @@ public class NginxConfigEditor {
     }
 
     /**
+     * Finds direct child directives in {@code block} with the given directive name.
+     */
+    public static List<Directive> findDirectives(Directive block, String name) {
+        if (block == null || !block.isBlock()) {
+            return Collections.emptyList();
+        }
+        return findDirectChildren(block.getBlock(), name);
+    }
+
+    /**
+     * Finds direct child directives in {@code block} matching {@code name} and {@code argsMatcher}.
+     */
+    public static List<Directive> findDirectives(
+            Directive block,
+            String name,
+            Predicate<List<String>> argsMatcher) {
+        if (block == null || !block.isBlock()) {
+            return Collections.emptyList();
+        }
+        List<Directive> matched = new ArrayList<>();
+        for (Directive child : block.getBlock()) {
+            if (Objects.equals(name, child.getDirective())) {
+                List<String> args = child.getArgs() != null ? child.getArgs() : Collections.emptyList();
+                if (argsMatcher == null || argsMatcher.test(args)) {
+                    matched.add(child);
+                }
+            }
+        }
+        return matched;
+    }
+
+    /**
+     * Finds direct child directives in {@code block} whose argument at {@code argIndex} equals {@code expectedValue}.
+     * Example: {@code findDirectivesByArg(location, "proxy_set_header", 0, "Host")}.
+     */
+    public static List<Directive> findDirectivesByArg(
+            Directive block,
+            String name,
+            int argIndex,
+            String expectedValue) {
+        if (argIndex < 0) {
+            throw new IllegalArgumentException("argIndex must be >= 0");
+        }
+        return findDirectives(block, name, args ->
+                argIndex < args.size() && Objects.equals(expectedValue, args.get(argIndex)));
+    }
+
+    /**
+     * Finds direct child directives in {@code block} whose leading arguments match {@code prefixArgs}.
+     */
+    public static List<Directive> findDirectivesByArgsPrefix(
+            Directive block,
+            String name,
+            String... prefixArgs) {
+        if (prefixArgs == null || prefixArgs.length == 0) {
+            return findDirectives(block, name);
+        }
+        return findDirectives(block, name, args -> {
+            if (args.size() < prefixArgs.length) {
+                return false;
+            }
+            for (int i = 0; i < prefixArgs.length; i++) {
+                if (!Objects.equals(prefixArgs[i], args.get(i))) {
+                    return false;
+                }
+            }
+            return true;
+        });
+    }
+
+    /**
+     * Asserts that {@code candidates} contains exactly {@code expectedCount} directives, returning the list.
+     *
+     * @throws IllegalStateException if the count does not match
+     */
+    public static List<Directive> requireExact(List<Directive> candidates, int expectedCount, String description) {
+        int actual = candidates != null ? candidates.size() : 0;
+        if (actual != expectedCount) {
+            throw new IllegalStateException(
+                    "Expected exactly " + expectedCount + " directive(s) for " + description
+                            + ", but found " + actual);
+        }
+        return candidates;
+    }
+
+    /**
+     * Asserts that {@code candidates} contains exactly one directive and returns it.
+     *
+     * @throws IllegalStateException if 0 or more than 1 directives matched
+     */
+    public static Directive requireSingle(List<Directive> candidates, String description) {
+        return requireExact(candidates, 1, description).get(0);
+    }
+
+    /**
+     * Asserts that {@code candidates} contains at least {@code minCount} directives, returning the list.
+     *
+     * @throws IllegalStateException if fewer than {@code minCount} directives matched
+     */
+    public static List<Directive> requireAtLeast(List<Directive> candidates, int minCount, String description) {
+        int actual = candidates != null ? candidates.size() : 0;
+        if (actual < minCount) {
+            throw new IllegalStateException(
+                    "Expected at least " + minCount + " directive(s) for " + description
+                            + ", but found " + actual);
+        }
+        return candidates;
+    }
+
+    /**
+     * Replaces the arguments of a specific located {@link Directive}, clearing any stale original quote metadata.
+     */
+    public static Directive setArgs(Directive target, String... newArgs) {
+        if (target == null) {
+            throw new IllegalArgumentException("target directive must not be null");
+        }
+        target.setArgs(newArgs != null ? new ArrayList<>(Arrays.asList(newArgs)) : new ArrayList<>());
+        target.setArgQuoteChars(null);
+        return target;
+    }
+
+    /**
+     * Updates the unique direct non-block child directive in {@code block} matching {@code name}
+     * and {@code args[keyArgIndex]}, or appends a new directive if none matches.
+     * <p>
+     * Example: {@code upsertDirectiveByArg(loc, "proxy_set_header", 0, "Host", "$host:$server_port")}
+     * updates only the {@code Host} header without disturbing other {@code proxy_set_header} directives.
+     *
+     * @return {@code true} if an existing directive was updated, {@code false} if a new one was appended
+     * @throws IllegalStateException if more than one directive matches the key
+     */
+    public static boolean upsertDirectiveByArg(
+            Directive block,
+            String name,
+            int keyArgIndex,
+            String... args) {
+        if (block == null || !block.isBlock()) {
+            throw new IllegalArgumentException("block must be a block directive");
+        }
+        if (args == null || keyArgIndex < 0 || keyArgIndex >= args.length) {
+            throw new IllegalArgumentException("keyArgIndex out of bounds for provided args");
+        }
+        String keyValue = args[keyArgIndex];
+        List<Directive> matches = new ArrayList<>();
+        for (Directive child : block.getBlock()) {
+            if (Objects.equals(name, child.getDirective()) && !child.isBlock()) {
+                List<String> childArgs = child.getArgs();
+                if (childArgs != null
+                        && keyArgIndex < childArgs.size()
+                        && Objects.equals(keyValue, childArgs.get(keyArgIndex))) {
+                    matches.add(child);
+                }
+            }
+        }
+        if (matches.size() > 1) {
+            throw new IllegalStateException(
+                    "Ambiguous upsert for directive '" + name + "' with arg[" + keyArgIndex + "]='"
+                            + keyValue + "': found " + matches.size() + " matches");
+        }
+        if (matches.size() == 1) {
+            setArgs(matches.get(0), args);
+            return true;
+        }
+        block.getBlock().add(Directive.of(name, args));
+        return false;
+    }
+
+    /**
+     * Removes a specific {@link Directive} instance (by reference identity) from {@code block}.
+     *
+     * @return {@code true} if the directive was found and removed
+     */
+    public static boolean removeDirective(Directive block, Directive target) {
+        if (block == null || !block.isBlock() || target == null) {
+            return false;
+        }
+        Iterator<Directive> it = block.getBlock().iterator();
+        while (it.hasNext()) {
+            if (it.next() == target) {
+                it.remove();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Removes direct child directives in {@code block} matching {@code name} and {@code args[argIndex] == expectedValue}.
+     * Example: {@code removeDirectivesByArg(loc, "proxy_set_header", 0, "Host")} removes only the {@code Host} header.
+     *
+     * @return number of removed directives
+     */
+    public static int removeDirectivesByArg(
+            Directive block,
+            String name,
+            int argIndex,
+            String expectedValue) {
+        if (argIndex < 0) {
+            throw new IllegalArgumentException("argIndex must be >= 0");
+        }
+        return removeDirectives(block, name, args ->
+                argIndex < args.size() && Objects.equals(expectedValue, args.get(argIndex)));
+    }
+
+    /**
+     * Removes direct child directives in {@code block} matching {@code name} and {@code argsMatcher}.
+     *
+     * @return number of removed directives
+     */
+    public static int removeDirectives(
+            Directive block,
+            String name,
+            Predicate<List<String>> argsMatcher) {
+        if (block == null || !block.isBlock()) {
+            return 0;
+        }
+        int removed = 0;
+        Iterator<Directive> it = block.getBlock().iterator();
+        while (it.hasNext()) {
+            Directive child = it.next();
+            if (Objects.equals(name, child.getDirective())) {
+                List<String> args = child.getArgs() != null ? child.getArgs() : Collections.emptyList();
+                if (argsMatcher == null || argsMatcher.test(args)) {
+                    it.remove();
+                    removed++;
+                }
+            }
+        }
+        return removed;
+    }
+
+    /**
      * Updates the first direct child directive with {@code name} in {@code block} to use {@code args},
      * or appends a new directive if none exists.
      */
@@ -319,11 +551,9 @@ public class NginxConfigEditor {
         if (block == null || !block.isBlock()) {
             throw new IllegalArgumentException("block must be a block directive");
         }
-        List<String> newArgs = new ArrayList<>(Arrays.asList(args));
         for (Directive child : block.getBlock()) {
             if (Objects.equals(name, child.getDirective()) && !child.isBlock()) {
-                child.setArgs(newArgs);
-                return child;
+                return setArgs(child, args);
             }
         }
         Directive created = Directive.of(name, args);

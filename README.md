@@ -31,7 +31,7 @@ Unlike ANTLR-based Java NGINX parsers that frequently fail on real-world configu
 <dependency>
     <groupId>io.github.vemo-chen</groupId>
     <artifactId>nginx-java-crossplane</artifactId>
-    <version>0.1.0</version>
+    <version>0.2.0</version>
 </dependency>
 ```
 
@@ -53,10 +53,10 @@ Payload payload = Crossplane.parse("/etc/nginx/nginx.conf",
         ParseOptions.defaults().parseComments(true));
 
 String rebuilt = Crossplane.build(payload.primaryConfig(),
-        BuildOptions.defaults().indent(4));
+        BuildOptions.defaults().indent(4).preserveOriginalQuotes(true));
 ```
 
-### 2. Query & Modify `server` / `location` Blocks (e.g. OTA / Automation)
+### 2. Query & Modify `server` / `location` Blocks & Targeted Directives (e.g. OTA / Automation)
 
 ```java
 import io.github.vemochen.crossplane.Crossplane;
@@ -80,7 +80,21 @@ for (Directive server : editor.findHttpServersByPorts(10000, 11000, 10001)) {
     NginxConfigEditor.upsertLocationSnippet(server, patch);
 }
 
-String updatedConfig = editor.build();
+// Fine-grained mutation with match-count assertions (without replacing whole location):
+Directive server10000 = NginxConfigEditor.requireSingle(
+        editor.findHttpServersByPorts(10000), "frontend server 10000");
+Directive otaLoc = NginxConfigEditor.findLocation(server10000, "^~", "/API/mas/ota/").get();
+
+// Update only proxy_pass while preserving custom site timeouts/headers:
+Directive proxyPass = NginxConfigEditor.requireSingle(
+        NginxConfigEditor.findDirectives(otaLoc, "proxy_pass"), "proxy_pass");
+NginxConfigEditor.setArgs(proxyPass, "http://mas-upgrade:10050/api/v1/ota/");
+
+// Upsert or remove a single proxy_set_header by key without touching other headers:
+NginxConfigEditor.upsertDirectiveByArg(otaLoc, "proxy_set_header", 0, "Host", "$host:$server_port");
+NginxConfigEditor.removeDirectivesByArg(otaLoc, "proxy_set_header", 0, "X-Old-Header");
+
+String updatedConfig = editor.build(BuildOptions.defaults().preserveOriginalQuotes(true));
 ```
 
 ### 3. Convert Between `nginx.conf` and Official Crossplane JSON

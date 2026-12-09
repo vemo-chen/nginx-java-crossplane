@@ -250,8 +250,10 @@ public final class NgxParser {
 
                 Directive stmt = new Directive();
                 stmt.setDirective(t.getValue());
+                stmt.setDirectiveQuoteChar(t.getQuoteChar());
                 stmt.setLine(t.getLine());
                 stmt.setArgs(new ArrayList<>());
+                stmt.setArgQuoteChars(new ArrayList<>());
                 stmt.setFile(fileName);
 
                 // Comment token
@@ -285,6 +287,7 @@ public final class NgxParser {
                     }
                     if (!t.getValue().startsWith("#") || t.isQuoted()) {
                         stmt.getArgs().add(t.getValue());
+                        stmt.getArgQuoteChars().add(t.getQuoteChar());
                     } else if (options.isParseComments()) {
                         commentsInArgs.add(t.getValue().substring(1));
                     }

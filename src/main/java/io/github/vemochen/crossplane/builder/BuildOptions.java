@@ -23,6 +23,7 @@ public class BuildOptions {
     private int indent = 4;
     private boolean tabs;
     private boolean header;
+    private boolean preserveOriginalQuotes;
     private String lineEnding = "\n";
     private Charset charset = StandardCharsets.UTF_8;
     private final Map<String, ExternalBuilder> externalBuilders = new LinkedHashMap<>();
@@ -47,6 +48,15 @@ public class BuildOptions {
 
     public BuildOptions header(boolean header) {
         this.header = header;
+        return this;
+    }
+
+    /**
+     * When {@code true}, tokens parsed from an NGINX file retain their original quote style
+     * ({@code '...'} or {@code "..."}) when rebuilt, instead of normalizing/stripping optional quotes.
+     */
+    public BuildOptions preserveOriginalQuotes(boolean preserveOriginalQuotes) {
+        this.preserveOriginalQuotes = preserveOriginalQuotes;
         return this;
     }
 

@@ -128,5 +128,11 @@ public final class CrossplaneJson {
         @JsonProperty("mapBlockParameter")
         @JsonInclude(JsonInclude.Include.NON_DEFAULT)
         abstract boolean isMapBlockParameter();
+
+        @JsonIgnore
+        abstract char getDirectiveQuoteChar();
+
+        @JsonIgnore
+        abstract List<Character> getArgQuoteChars();
     }
 }

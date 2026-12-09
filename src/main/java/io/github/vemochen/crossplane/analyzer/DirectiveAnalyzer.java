@@ -311,8 +311,15 @@ public final class DirectiveAnalyzer {
             }
             if (b > e) {
                 d.setArgs(new ArrayList<>());
+                d.setArgQuoteChars(new ArrayList<>());
             } else {
                 d.setArgs(new ArrayList<>(args.subList(b, e + 1)));
+                List<Character> quotes = d.getArgQuoteChars();
+                if (quotes != null && quotes.size() == args.size()) {
+                    d.setArgQuoteChars(new ArrayList<>(quotes.subList(b, e + 1)));
+                } else {
+                    d.setArgQuoteChars(null);
+                }
             }
         }
     }

@@ -7,6 +7,7 @@ package io.github.vemochen.crossplane.model;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 
 import java.util.ArrayList;
@@ -21,6 +22,7 @@ import java.util.Objects;
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
+@EqualsAndHashCode(exclude = {"directiveQuoteChar", "argQuoteChars"})
 public class Directive {
 
     private String directive;
@@ -31,6 +33,20 @@ public class Directive {
     private List<Directive> block;
     private String comment;
     private boolean mapBlockParameter;
+    private transient char directiveQuoteChar;
+    private transient List<Character> argQuoteChars;
+
+    public Directive(
+            String directive,
+            int line,
+            List<String> args,
+            String file,
+            List<Integer> includes,
+            List<Directive> block,
+            String comment,
+            boolean mapBlockParameter) {
+        this(directive, line, args, file, includes, block, comment, mapBlockParameter, '\0', null);
+    }
 
     /**
      * Creates a simple non-block directive.
@@ -96,6 +112,8 @@ public class Directive {
         copy.includes = this.includes != null ? new ArrayList<>(this.includes) : null;
         copy.comment = this.comment;
         copy.mapBlockParameter = this.mapBlockParameter;
+        copy.directiveQuoteChar = this.directiveQuoteChar;
+        copy.argQuoteChars = this.argQuoteChars != null ? new ArrayList<>(this.argQuoteChars) : null;
         if (this.block != null) {
             List<Directive> blockCopy = new ArrayList<>(this.block.size());
             for (Directive child : this.block) {

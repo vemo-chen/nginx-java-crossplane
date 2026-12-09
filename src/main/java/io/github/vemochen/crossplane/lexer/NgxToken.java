@@ -21,13 +21,22 @@ public class NgxToken {
     private String value;
     private int line;
     private boolean quoted;
+    private char quoteChar;
     private CrossplaneParseException error;
 
     public NgxToken(String value, int line, boolean quoted) {
-        this(value, line, quoted, null);
+        this(value, line, quoted, '\0', null);
+    }
+
+    public NgxToken(String value, int line, boolean quoted, char quoteChar) {
+        this(value, line, quoted, quoteChar, null);
+    }
+
+    public NgxToken(String value, int line, boolean quoted, CrossplaneParseException error) {
+        this(value, line, quoted, '\0', error);
     }
 
     public static NgxToken error(CrossplaneParseException error, int line) {
-        return new NgxToken("", line, false, error);
+        return new NgxToken("", line, false, '\0', error);
     }
 }

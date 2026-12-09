@@ -98,10 +98,10 @@ public final class NgxBuilder {
             String eol) {
 
         Map<String, ExternalBuilder> extBuilders = options.getExternalBuilders();
+        boolean preserveQuotes = options.isPreserveOriginalQuotes();
 
         for (int i = 0; i < block.size(); i++) {
             Directive stmt = block.get(i);
-            String directive = enquote(stmt.getDirective());
 
             // Inline comment on the same line as the previous statement
             if (stmt.isComment() && stmt.getLine() > 0 && stmt.getLine() == lastLine) {
@@ -115,45 +115,54 @@ public final class NgxBuilder {
 
             appendMargin(sb, options.isTabs(), indent, depth);
 
-            ExternalBuilder ext = extBuilders.get(directive);
+            if (stmt.isComment()) {
+                sb.append('#').append(stmt.getComment());
+                lastLine = stmt.getLine();
+                continue;
+            }
+
+            String directive = formatToken(stmt.getDirective(), stmt.getDirectiveQuoteChar(), preserveQuotes);
+
+            ExternalBuilder ext = extBuilders.get(stmt.getDirective());
             if (ext != null) {
                 sb.append(ext.build(stmt));
                 lastLine = stmt.getLine();
                 continue;
             }
 
-            if (stmt.isComment()) {
-                sb.append('#').append(stmt.getComment());
-            } else {
-                sb.append(directive);
-                List<String> args = stmt.getArgs();
+            sb.append(directive);
+            List<String> args = stmt.getArgs();
+            List<Character> argQuotes = stmt.getArgQuoteChars();
 
-                if ("if".equals(directive)) {
-                    sb.append(" (");
-                    if (args != null) {
-                        for (int a = 0; a < args.size(); a++) {
-                            if (a > 0) {
-                                sb.append(' ');
-                            }
-                            sb.append(enquote(args.get(a)));
+            if ("if".equals(stmt.getDirective())) {
+                sb.append(" (");
+                if (args != null) {
+                    for (int a = 0; a < args.size(); a++) {
+                        if (a > 0) {
+                            sb.append(' ');
                         }
-                    }
-                    sb.append(')');
-                } else if (args != null) {
-                    for (String arg : args) {
-                        sb.append(' ').append(enquote(arg));
+                        char q = (argQuotes != null && a < argQuotes.size() && argQuotes.get(a) != null)
+                                ? argQuotes.get(a) : '\0';
+                        sb.append(formatToken(args.get(a), q, preserveQuotes));
                     }
                 }
+                sb.append(')');
+            } else if (args != null) {
+                for (int a = 0; a < args.size(); a++) {
+                    char q = (argQuotes != null && a < argQuotes.size() && argQuotes.get(a) != null)
+                            ? argQuotes.get(a) : '\0';
+                    sb.append(' ').append(formatToken(args.get(a), q, preserveQuotes));
+                }
+            }
 
-                if (!stmt.isBlock()) {
-                    sb.append(';');
-                } else {
-                    sb.append(" {");
-                    buildBlock(sb, stmt, stmt.getBlock(), depth + 1, stmt.getLine(), indent, options, eol);
-                    sb.append(eol);
-                    appendMargin(sb, options.isTabs(), indent, depth);
-                    sb.append('}');
-                }
+            if (!stmt.isBlock()) {
+                sb.append(';');
+            } else {
+                sb.append(" {");
+                buildBlock(sb, stmt, stmt.getBlock(), depth + 1, stmt.getLine(), indent, options, eol);
+                sb.append(eol);
+                appendMargin(sb, options.isTabs(), indent, depth);
+                sb.append('}');
             }
 
             lastLine = stmt.getLine();
@@ -184,6 +193,44 @@ public final class NgxBuilder {
             return arg;
         }
         return repr(arg).replace("\\\\", "\\");
+    }
+
+    private static String formatToken(String arg, char origQuote, boolean preserveOriginalQuotes) {
+        if (arg == null) {
+            return "";
+        }
+        if (preserveOriginalQuotes && (origQuote == '\'' || origQuote == '"')) {
+            String preserved = tryFormatWithQuote(arg, origQuote);
+            if (preserved != null) {
+                return preserved;
+            }
+        }
+        return enquote(arg);
+    }
+
+    private static String tryFormatWithQuote(String arg, char quoteChar) {
+        if (arg.indexOf('\n') >= 0 || arg.indexOf('\r') >= 0) {
+            return null;
+        }
+        int trailingBackslashes = 0;
+        for (int i = arg.length() - 1; i >= 0 && arg.charAt(i) == '\\'; i--) {
+            trailingBackslashes++;
+        }
+        if ((trailingBackslashes & 1) == 1) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder(arg.length() + 2);
+        sb.append(quoteChar);
+        for (int i = 0; i < arg.length(); i++) {
+            char c = arg.charAt(i);
+            if (c == quoteChar) {
+                sb.append('\\').append(quoteChar);
+            } else {
+                sb.append(c);
+            }
+        }
+        sb.append(quoteChar);
+        return sb.toString();
     }
 
     static boolean needsQuote(String s) {
@@ -233,7 +280,7 @@ public final class NgxBuilder {
     }
 
     private static boolean isQuoteTriggerFirst(int cp) {
-        return cp == '{' || cp == '}' || cp == ';' || cp == '"' || cp == '\'';
+        return cp == '{' || cp == '}' || cp == ';' || cp == '"' || cp == '\'' || cp == '#';
     }
 
     private static boolean isQuoteTriggerInner(int cp) {

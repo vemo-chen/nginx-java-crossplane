@@ -114,7 +114,8 @@ public final class NgxLexer {
                         || (lexState == State.IN_QUOTE && la.equals(quote));
                 if (ext != null && boundary) {
                     State lastLexState = lexState;
-                    tokens.add(new NgxToken(tokenStr, tokenStartLine, lastLexState == State.IN_QUOTE));
+                    char qChar = (lastLexState == State.IN_QUOTE && !quote.isEmpty()) ? quote.charAt(0) : '\0';
+                    tokens.add(new NgxToken(tokenStr, tokenStartLine, lastLexState == State.IN_QUOTE, qChar));
                     token.setLength(0);
                     lexState = State.SKIP_SPACE;
                     nextTokenIsDirective = false;
@@ -250,7 +251,7 @@ public final class NgxLexer {
 
                 case IN_QUOTE:
                     if (la.equals(quote)) {
-                        tokens.add(new NgxToken(token.toString(), tokenStartLine, true));
+                        tokens.add(new NgxToken(token.toString(), tokenStartLine, true, quote.charAt(0)));
                         token.setLength(0);
                         lexState = State.SKIP_SPACE;
                         nextTokenIsDirective = false;
@@ -268,7 +269,8 @@ public final class NgxLexer {
             token.append('\\');
         }
         if (token.length() > 0) {
-            tokens.add(new NgxToken(token.toString(), tokenStartLine, lexState == State.IN_QUOTE));
+            char qChar = (lexState == State.IN_QUOTE && !quote.isEmpty()) ? quote.charAt(0) : '\0';
+            tokens.add(new NgxToken(token.toString(), tokenStartLine, lexState == State.IN_QUOTE, qChar));
         }
         if (depth > 0) {
             tokens.add(NgxToken.error(
